@@ -251,6 +251,12 @@ table.mix td{border:1px solid currentColor;padding:4px 10px}
 pre.lnum .cl{display:block;padding-left:3.6em;text-indent:-3.6em;white-space:pre-wrap;overflow-wrap:anywhere}
 pre.lnum .ln{display:inline-block;width:2.2em;text-indent:0;padding-right:.6em;box-sizing:border-box;text-align:right;color:#9a9a9a;user-select:none;-webkit-user-select:none}
 @media (max-width:520px){pre.lnum{font-size:12.5px;letter-spacing:-.02em}.pg.single pre.lnum{font-size:12.5px;margin-left:0}.pg-p.realw pre.lnum{font-size:.86em;letter-spacing:-.01em}}
+/* redo bar: retries of questions already answered, kept apart from the first-try grade */
+.redo{margin:-2px 0 2px}
+.redo-lab{display:flex;justify-content:space-between;font-size:12.5px;color:var(--soft)}
+.redo-lab b{color:var(--ink,inherit);font-weight:600}
+.redo-track{height:5px;border-radius:3px;background:var(--paper2,var(--code));border:1px solid var(--rule);margin-top:4px;overflow:hidden}
+.redo-track i{display:block;height:100%;background:var(--u);opacity:.45;border-radius:3px}
 </style>
 
 <style>
@@ -1327,6 +1333,23 @@ const tkey = (s, t) => s + "|" + t;
 let P = {q:{}, t:{}, days:{}, log:[], papers:[], set:{lvl:2, look:"app"}};
 try { const raw = localStorage.getItem(KEY); if (raw) P = Object.assign(P, JSON.parse(raw)); } catch (e) {}
 P.set = Object.assign({lvl:2, look:"app"}, P.set || {});
+// Log rows are [unit, marks, marks got, redo]. redo = 1 for any repeat of a question (redo sessions, wrong-answer bank, a paper sat again).
+// The predicted grade uses first tries only; redos get their own bar. Older saves had no redo flag, so rebuild them from P.q once.
+const mkOf = q => q.mk || (q.s === "m" ? (DATA.M_SLOTS[(q.slot || 1) - 1] || 3) : q.s === "p" ? 2 : 1);
+function splitLog() {
+  if (P.lv >= 2) return;
+  const rows = [];
+  for (const [id, st] of Object.entries(P.q)) {
+    const q = BYID[id]; if (!q || !st.n) continue;   // generated questions can't be split from old rows; they start fresh
+    const mk = mkOf(q), redoRight = st.n === 1 ? 0 : st.c === st.n ? st.n - 1 : st.c;
+    // first try: a single attempt is known; if every attempt was right, so was the first; otherwise the first was wrong (repeats come from the wrong-answer bank)
+    const f = st.n === 1 ? (st.c ? 1 : st.last ? 0.5 : 0) : st.c === st.n ? 1 : 0;
+    rows.push([q.s, mk, mk * f, 0]);
+    for (let i = 1; i < st.n; i++) rows.push([q.s, mk, i <= redoRight ? mk : 0, 1]);
+  }
+  P.log = rows.slice(-800); P.lv = 2;
+}
+splitLog();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} };
 const mast = k => P.t[k] ? P.t[k].m : 0;
 const seenT = k => P.t[k] ? P.t[k].n : 0;
@@ -1340,7 +1363,7 @@ function srcTag(q) {
   return `<div class="srctag mock">From ${esc(src.replace(" · ", ", "))}</div>`;
 }
 
-function pctFor(s) { const L = P.log.filter(r => r[0] === s).slice(-150); let att = 0, got = 0; for (const r of L) { att += r[1]; got += r[2]; } return att ? {p:got / att, n:L.length} : null; }
+function pctFor(s, redo) { const L = P.log.filter(r => r[0] === s && (r[3] ? 1 : 0) === (redo ? 1 : 0)).slice(-150); let att = 0, got = 0; for (const r of L) { att += r[1]; got += r[2]; } return att ? {p:got / att, n:L.length} : null; }
 const grade = p => p >= .7 ? "First" : p >= .6 ? "2:1" : p >= .5 ? "2:2" : p >= .4 ? "Third" : "Fail";
 function gradeBar(p, sub, bare) {
   const t = [[.4, "3rd"], [.5, "2:2"], [.6, "2:1"], [.7, "1st"]];
@@ -1379,8 +1402,11 @@ const sid = q => q.gid || q.id;
 function record(q, frac) {
   const k = tkey(q.s, q.t), T = P.t[k] || {m:0, n:0}, before = T.m;
   T.m = T.n === 0 ? frac : T.m * 0.65 + frac * 0.35; T.n++; P.t[k] = T;
-  const st = P.q[sid(q)] || {n:0, c:0}; st.n++; if (frac === 1) st.c++; st.last = frac > 0 ? 1 : 0; P.q[sid(q)] = st;
-  P.log.push([q.s, q.mk, q.mk * frac]); if (P.log.length > 800) P.log = P.log.slice(-800);
+  const st = P.q[sid(q)] || {n:0, c:0};
+  // a generated question has fresh numbers each time, so it's a first try unless it's being redone as-is
+  const redo = (S && S.sel && S.sel.only) || (!q.gid && st.n > 0) ? 1 : 0;
+  st.n++; if (frac === 1) st.c++; st.last = frac > 0 ? 1 : 0; P.q[sid(q)] = st;
+  P.log.push([q.s, q.mk, q.mk * frac, redo]); if (P.log.length > 800) P.log = P.log.slice(-800);
   const d = todayStr(); P.days[d] = (P.days[d] || 0) + 1;
   save(); drawToday(); return {before, after:T.m};
 }
@@ -1438,11 +1464,13 @@ function home() {
   let h = setBar();
   for (const s of Object.values(SUBJ)) {
     const ts = TOPICS[s.k], r = pctFor(s.k), lp = P.papers.filter(x => x.s === s.k).slice(-1)[0];
-    const sub = (r ? `Across your last ${r.n} answers, weighted by marks.` : "Answer some questions to see where you'd land.") + (lp ? ` Last mock (${esc(lp.name)}): ${pc(lp.p)}, ${grade(lp.p)}.` : "");
+    const rd = pctFor(s.k, true);
+    const sub = (r ? `From your first try at each question (last ${r.n}), weighted by marks. Redos don't count.` : "Answer some questions to see where you'd land. Only first tries count.") + (lp ? ` Last mock (${esc(lp.name)}): ${pc(lp.p)}, ${grade(lp.p)}.` : "");
     const seenAny = ts.some(t => seenT(tkey(s.k, t))), nq = p => DATA.PAPERS[s.k].find(x => x.id === p.id).qs.length;
     h += `<section class="unit u-${s.k}"><header class="u-head"><div><div class="u-code">${s.code}</div><h2>${esc(s.name)}</h2></div>
     <div class="u-grade${r ? "" : " none"}">${r ? grade(r.p) : "–"}<small>${r ? pc(r.p) + " right" : "not started"}</small></div></header>
     <div class="u-body">${gradeBar(r ? r.p : null, "", true)}<p class="u-sub">${sub}</p>
+    <div class="redo"><div class="redo-lab"><span>Redos</span><span>${rd ? `<b>${pc(rd.p)}</b> right · ${rd.n} ${rd.n === 1 ? "answer" : "answers"}` : "none yet"}</span></div><div class="redo-track"><i style="width:${rd ? pc(Math.min(1, rd.p)) : 0}"></i></div></div>
     ${seenAny ? `<div class="lozwrap"><span>Topics</span><div class="lozrow" aria-label="Topic mastery, one mark per topic">${ts.map(t => `<span class="loz" title="${esc(t)}"><i style="opacity:${seenT(tkey(s.k, t)) ? 0.1 + 0.9 * mast(tkey(s.k, t)) : 0}"></i></span>`).join("")}</div></div>` : ""}
     <button class="btn" data-act="practise" data-s="${s.k}">Practise 15 questions</button>
     <div class="u-grid"><button class="tile" data-act="paper" data-s="${s.k}" data-p="new"><b>Full paper</b><span>${s.full} questions, timed</span></button>
@@ -1797,7 +1825,7 @@ document.addEventListener("click", e => {
   else if (a === "tosheet") $("#osheet").scrollIntoView({behavior:"smooth"});
   else if (a === "handin") handIn();
   else if (a === "copy") copyBackup();
-  else if (a === "restore") { try { const o = JSON.parse(decodeURIComponent(escape(atob($("#bk").value.trim())))); if (!o.q || !o.t) throw 0; P = Object.assign({q:{}, t:{}, days:{}, log:[], papers:[], set:{lvl:2, look:"app"}}, o); save(); home(); drawToday(); } catch (err) { $("#bkmsg").textContent = "That code didn't work. Check you pasted all of it."; } }
+  else if (a === "restore") { try { const o = JSON.parse(decodeURIComponent(escape(atob($("#bk").value.trim())))); if (!o.q || !o.t) throw 0; P = Object.assign({q:{}, t:{}, days:{}, log:[], papers:[], set:{lvl:2, look:"app"}}, o); splitLog(); save(); home(); drawToday(); } catch (err) { $("#bkmsg").textContent = "That code didn't work. Check you pasted all of it."; } }
   else if (a === "reset") { if (!resetArmed) { resetArmed = true; b.textContent = "Tap again to wipe everything"; } else { P = {q:{}, t:{}, days:{}, log:[], papers:[], set:P.set}; save(); home(); drawToday(); } }
 });
 document.addEventListener("keydown", e => {
