@@ -257,6 +257,24 @@ pre.lnum .ln{display:inline-block;width:2.2em;text-indent:0;padding-right:.6em;b
 .redo-lab b{color:var(--ink,inherit);font-weight:600}
 .redo-track{height:5px;border-radius:3px;background:var(--paper2,var(--code));border:1px solid var(--rule);margin-top:4px;overflow:hidden}
 .redo-track i{display:block;height:100%;background:var(--u);opacity:.45;border-radius:3px}
+/* results: score by topic, and plain-text export of wrong answers */
+.tscore{margin-top:14px;border-top:1px dashed var(--rule);padding-top:10px}
+.tscore h3,.xport h3{font-size:16px;margin:0 0 8px}
+.tsr{display:grid;grid-template-columns:minmax(0,1fr) auto 42px;column-gap:10px;align-items:baseline;font-size:14.5px;padding:3px 0}
+.tsr .tn{overflow-wrap:anywhere}
+.tsr .tm{color:var(--soft);font-size:13.5px;font-variant-numeric:tabular-nums}
+.tsr .tp{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.tsr .tb{grid-column:1/-1;height:4px;border-radius:2px;background:var(--rule);overflow:hidden;margin-top:3px}
+.tsr .tb i{display:block;height:100%;background:var(--u,var(--lead))}
+.tsr.full .tn,.tsr.full .tp{color:var(--soft)}
+.tscore .small{margin:8px 0 0}
+.xport{margin-top:14px;border-top:1px dashed var(--rule);padding-top:10px}
+.xport .small{margin:0}
+.xport .row,.xlast .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.xport .row .btn,.xlast .row .btn{flex:1 1 140px;max-width:none}
+.xmsg:empty{display:none}
+.xmsg{margin:6px 0 0}
+.xbox{width:100%;min-height:160px;font-size:12px;margin-top:6px;box-sizing:border-box}
 </style>
 
 <style>
@@ -1475,12 +1493,13 @@ function home() {
     <button class="btn" data-act="practise" data-s="${s.k}">Practise 15 questions</button>
     <div class="u-grid"><button class="tile" data-act="paper" data-s="${s.k}" data-p="new"><b>Full paper</b><span>${s.full} questions, timed</span></button>
     <div class="tile rm"><b>Random mock</b><span>Marked at the end</span><div class="nums">${[10, 20, s.full].map(n => `<button data-act="rmock" data-s="${s.k}" data-n="${n}" aria-label="Random mock, ${n} questions">${n}</button>`).join("")}</div></div></div>
-    ${(() => { const f = freshInfo(s.k), w = wrongBank(s.k).length; return `<div class="u-fresh"><span><b>${f.unseen}</b> of ${f.total} questions not seen yet · <b>${f.mocks}</b> full ${f.mocks === 1 ? "paper" : "papers"} left with no repeats</span>${w ? `<button class="btn ghost wbank" data-act="wrongbank" data-s="${s.k}">Redo your ${w} wrong ${w === 1 ? "answer" : "answers"}</button>` : `<span class="small">Questions you get wrong are saved here to redo.</span>`}</div>`; })()}
+    ${(() => { const f = freshInfo(s.k), w = wrongBank(s.k).length; return `<div class="u-fresh"><span><b>${f.unseen}</b> of ${f.total} questions not seen yet · <b>${f.mocks}</b> full ${f.mocks === 1 ? "paper" : "papers"} left with no repeats</span>${w ? `<button class="btn ghost wbank" data-act="wrongbank" data-s="${s.k}">Redo your ${w} wrong ${w === 1 ? "answer" : "answers"}</button><button class="btn ghost wbank" data-act="xbank-${s.k}">Copy them to get help</button><p class="small xmsg" id="xbank-${s.k}-msg"></p><textarea class="xbox" id="xbank-${s.k}-box" hidden readonly></textarea>` : `<span class="small">Questions you get wrong are saved here to redo.</span>`}</div>`; })()}
     <div class="u-papers"><h3>Real ${s.k === "t" ? "papers" : "mocks"}, exactly as printed</h3>${DATA.PAPERS[s.k].map(p => `<button class="prow" data-act="paper" data-s="${s.k}" data-p="${p.id}"><b>${esc(p.name)}</b><span>${nq(p)} questions</span></button>`).join("")}</div>
     <details class="more"><summary>Topics and exam format</summary><div class="exam">${esc(s.exam)}</div><div class="tlist">${ts.map(t => { const k = tkey(s.k, t); return `<div class="trow"><span>${esc(t)}</span><span class="v">${seenT(k) ? pc(mast(k)) : "new"}</span><button class="drill" data-act="drill" data-s="${s.k}" data-t="${esc(t)}">Drill</button><span class="bar" style="grid-column:1/-1"><i style="width:${pc(mast(k))}"></i></span></div>`; }).join("")}</div></details></div></section>`;
   }
   const weak = Object.entries(P.t).filter(([k, v]) => v.n > 0 && v.m < 0.7 && TOPICS[k.split("|")[0]]?.includes(k.split("|").slice(1).join("|"))).sort((a, b) => a[1].m - b[1].m).slice(0, 6);
   h += `<section class="weak"><h2>Weak spots</h2>${weak.length ? `<div class="tlist" style="padding:0">${weak.map(([k, v]) => { const [s, ...rest] = k.split("|"), t = rest.join("|"); return `<div class="trow"><span>${esc(t)} <span class="small">· ${esc(SUBJ[s].name)}</span></span><span class="v">${pc(v.m)}</span><button class="drill" data-act="drill" data-s="${s}" data-t="${esc(t)}">Drill</button></div>`; }).join("")}</div>` : `<p class="small">Topics you get wrong will show up here, with a button to drill them.</p>`}</section>
+  ${P.lastRes && P.lastRes.nw ? `<section class="weak xlast"><h2>Last paper</h2><p class="small">${esc(SUBJ[P.lastRes.s].name)} · ${esc(P.lastRes.name)} · ${esc(P.lastRes.d)}: ${P.lastRes.got}/${P.lastRes.tot} marks (${pc(P.lastRes.got / P.lastRes.tot)}). Copy its ${P.lastRes.nw} wrong ${P.lastRes.nw === 1 ? "answer" : "answers"} and topic scores to paste into a chat.</p>${exportBox("xlast", "Copy wrong answers", true)}</section>` : ""}
   <button class="btn ghost mix" data-act="practise" data-s="all">Practise all three units</button>
   <div class="foot"><p>${BANK.filter(q => q.src !== "New").length} questions are copied from your real mocks and papers. ${BANK.filter(q => q.src === "New").length} marked “From your notes” were written from your lecture notes in the same format, and ${G.length} generators make fresh “Generated” questions with new numbers and code every time, with answers computed and checked. Your progress stays in this browser on this phone.</p>
   <details><summary>Move progress to another device (back up or restore)</summary><p class="small">Tap Copy backup code here, then paste it into the app on the other device or home-screen icon and tap Restore. Restoring replaces the progress there.</p><div class="row"><button class="btn ghost" data-act="copy">Copy backup code</button></div><textarea id="bk" placeholder="Paste a backup code here to restore"></textarea><div class="row"><button class="btn ghost" data-act="restore">Restore</button><button class="btn ghost" data-act="reset">Reset all progress</button></div><p id="bkmsg"></p></details></div>`;
@@ -1768,15 +1787,76 @@ function handIn() {
   P.papers.push({s:S.s, name:S.paper.name, p:got / tot, d:todayStr()}); if (P.papers.length > 60) P.papers.shift(); save();
   resultsScreen(S.s, S.paper.name, items, S.ans, got, tot, S.paper);
 }
+function topicRows(items, ans) {
+  const byT = {};
+  items.forEach((it, n) => { const r = byT[it.q.t] = byT[it.q.t] || {t:it.q.t, got:0, tot:0, qn:0, qr:0}; r.tot += it.mk; r.qn++; if (ans[n] === it.q.a) { r.got += it.mk; r.qr++; } });
+  // worst first; ties go to the topic with more marks lost
+  return Object.values(byT).sort((a, b) => a.got / a.tot - b.got / b.tot || (b.tot - b.got) - (a.tot - a.got));
+}
+function topicHTML(rows) {
+  return `<div class="tscore"><h3>Score by topic</h3>${rows.map(r => `<div class="tsr${r.got === r.tot ? " full" : ""}"><span class="tn">${esc(r.t)}</span><span class="tm">${r.got}/${r.tot}</span><span class="tp">${pc(r.got / r.tot)}</span><span class="tb"><i style="width:${pc(r.got / r.tot)}"></i></span></div>`).join("")}<p class="small">Marks per topic in this paper (${rows.length} topics), lowest first.</p></div>`;
+}
+// ---------- plain-text export of wrong answers (to paste into a chat for help) ----------
+const untag = h => String(h).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const plainT = t => untag(String(t || "").replace(/«(.*?)»/g, "`$1`")).trim();
+const fence = (c, ln) => "```\n" + (ln ? c.split("\n").map((l, i) => String(i + 1).padStart(2) + "  " + l).join("\n") : c) + "\n```";
+function plainOpt(q, i) { if (i == null) return "(left blank)"; if (i >= q.o.length) return L3[i] + ". " + E_TXT; const t = q.o[i]; return L3[i] + ". " + (q.oc && t.includes("\n") ? "\n" + fence(t) : q.oc ? "`" + t + "`" : plainT(t)); }
+function plainQ(q, sel, num) {
+  const src = q.src === "New" ? "not from a mock, written from my notes" : q.src === "Generated" ? "not from a mock, generated with random numbers" : "from " + String(q.src || "").replace(" · ", ", ");
+  const L = [`Q${num} · ${q.t} · ${q.mk || mkOf(q)} mark${(q.mk || mkOf(q)) === 1 ? "" : "s"} · ${src}`];
+  const pv = prevOf(q); if (pv) L.push("(Follows on from: " + plainT(pv.q) + ")");
+  L.push(plainT(q.q)); if (q.fig) L.push(q.fig);
+  if (q.c) L.push(fence(q.c, q.ln)); if (q.q2) L.push(plainT(q.q2)); if (q.c2) L.push(fence(q.c2, q.ln)); if (q.q3) L.push(plainT(q.q3)); if (q.c3) L.push(fence(q.c3, q.ln));
+  L.push("Options:"); for (let i = 0; i < nOpts(q); i++) L.push(plainOpt(q, i));
+  if (sel !== undefined) L.push("My answer: " + plainOpt(q, sel));
+  L.push("Correct answer: " + plainOpt(q, q.a));
+  if (q.e) L.push("App's explanation: " + plainT(q.e));
+  return L.join("\n");
+}
+function exportText(s, name, items, ans, got, tot, rows) {
+  const U = SUBJ[s], wrong = items.map((it, n) => [it, n]).filter(([it, n]) => ans[n] !== it.q.a);
+  const L = [`I got these questions wrong in a practice paper for my University of Bristol ${U.code} ${U.name} exam. For each one, explain why the correct answer is right, where my answer went wrong, and what I should revise.${s === "m" ? " Maths is written in LaTeX between $ signs." : ""}`, "",
+    `Paper: ${name}, sat ${todayStr()}`, `Score: ${got}/${tot} marks (${pc(got / tot)}), ${items.length - wrong.length} of ${items.length} questions right`, "", "Score by topic (lowest first):"];
+  for (const r of rows) L.push(`- ${r.t}: ${r.got}/${r.tot} marks (${pc(r.got / r.tot)}), ${r.qr} of ${r.qn} ${r.qn === 1 ? "question" : "questions"} right`);
+  L.push("", `Wrong answers (${wrong.length}):`);
+  wrong.forEach(([it, n]) => L.push("", plainQ(Object.assign({}, it.q, {mk:it.mk}), ans[n] == null ? null : ans[n], n + 1)));
+  return L.join("\n");
+}
+function bankText(s) {
+  const U = SUBJ[s], list = wrongBank(s), qs = list.filter(x => !x.gen), ng = list.length - qs.length;
+  const L = [`These are the questions I currently have wrong in my revision app for my University of Bristol ${U.code} ${U.name} exam (my latest try at each was wrong). For each one, explain why the correct answer is right and what I should revise.${s === "m" ? " Maths is written in LaTeX between $ signs." : ""}`, ""];
+  const byT = {}; qs.forEach(q => byT[q.t] = (byT[q.t] || 0) + 1);
+  L.push("Wrong answers by topic:"); Object.entries(byT).sort((a, b) => b[1] - a[1]).forEach(([t, c]) => L.push(`- ${t}: ${c}`));
+  if (ng) L.push(`(${ng} more ${ng === 1 ? "was a generated question" : "were generated questions"} with random numbers, not listed.)`);
+  qs.forEach((q, i) => L.push("", plainQ(q, undefined, i + 1)));
+  return L.join("\n");
+}
+async function copyText(text, msg, box) {
+  const m = $(msg), b = $(box); b.value = text;
+  try { await navigator.clipboard.writeText(text); m.textContent = "Copied. Paste it into a chat to get help."; b.hidden = true; return; } catch (e) {}
+  b.hidden = false; b.focus(); b.select(); b.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+  m.textContent = ok ? "Copied. Paste it into a chat to get help." : "Copying was blocked, so the text is in the box below. Select all of it and copy it yourself.";
+}
+async function shareText(text, msg, box) {
+  try { await navigator.share({text}); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  copyText(text, msg, box);
+}
+const exportBox = (id, label, share) => `<div class="row"><button class="btn ghost" data-act="${id}">${label}</button>${share && navigator.share ? `<button class="btn ghost" data-act="${id}" data-share="1">Share…</button>` : ""}</div><p class="small xmsg" id="${id}-msg"></p><textarea class="xbox" id="${id}-box" hidden readonly></textarea>`;
+
 function resultsScreen(s, name, items, ans, got, tot, paper) {
-  const secs = S.t0 ? Math.round((Date.now() - S.t0) / 1000) : 0, byT = {};
-  items.forEach((it, n) => { byT[it.q.t] = byT[it.q.t] || [0, 0]; byT[it.q.t][1] += it.mk; if (ans[n] === it.q.a) byT[it.q.t][0] += it.mk; });
-  const worst = Object.entries(byT).filter(([, v]) => v[0] < v[1]).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).slice(0, 4);
+  const secs = S.t0 ? Math.round((Date.now() - S.t0) / 1000) : 0;
+  const rows = topicRows(items, ans), worst = rows.filter(r => r.got < r.tot).slice(0, 4);
   const wrongIds = items.filter((it, n) => ans[n] !== it.q.a).map(it => it.q);
-  S = {mode:"res", s, wrong:wrongIds, paper, items, ans, name};
+  const text = exportText(s, name, items, ans, got, tot, rows);
+  // keep the last paper's export so it can still be copied from the home screen later
+  P.lastRes = {s, name, d:todayStr(), got, tot, nw:wrongIds.length, text}; save();
+  S = {mode:"res", s, wrong:wrongIds, paper, items, ans, name, xtext:text};
   setRun(true);
   $("#view").innerHTML = `<div class="qbar"><button class="back" data-act="home">‹ Home</button><span class="score">${secs ? Math.max(1, Math.round(secs / 60)) + " min" : ""}</span></div>
-  <div class="endcard"><div class="small">${esc(SUBJ[s].name)} · ${esc(name)}</div><div class="big">${pc(got / tot)}</div><div><b>${got} / ${tot} marks</b> · ${items.filter((it, n) => ans[n] === it.q.a).length} of ${items.length} questions right</div>${gradeBar(got / tot, worst.length ? "Lost most marks on: " + worst.map(([t]) => esc(t)).join(", ") + "." : "Full marks.", true)}
+  <div class="endcard"><div class="small">${esc(SUBJ[s].name)} · ${esc(name)}</div><div class="big">${pc(got / tot)}</div><div><b>${got} / ${tot} marks</b> · ${items.filter((it, n) => ans[n] === it.q.a).length} of ${items.length} questions right</div>${gradeBar(got / tot, worst.length ? "Lost most marks on: " + worst.map(r => esc(r.t)).join(", ") + "." : "Full marks.", true)}
+  ${topicHTML(rows)}
+  ${wrongIds.length ? `<div class="xport"><h3>Get help with what you got wrong</h3><p class="small">Copies each wrong question with your answer, the right answer and its topic, plus the scores above, as plain text to paste into a chat.</p>${exportBox("xres", `Copy ${wrongIds.length} wrong ${wrongIds.length === 1 ? "answer" : "answers"}`, true)}</div>` : ""}
   <div class="row">${wrongIds.length ? `<button class="btn" data-act="redo">Redo ${wrongIds.length} wrong</button>` : ""}${paper ? `<button class="btn ghost" data-act="wholepaper">Show whole marked paper</button>` : ""}<button class="btn ghost" data-act="rmock" data-s="${s}" data-n="${Math.min(items.length, SUBJ[s].full)}">New random mock</button></div></div>
   <div id="rvwrap">${reviewHTML(items.map((it, n) => ({q:Object.assign({}, it.q, {mk:it.mk}), sel:ans[n]})))}</div>`;
   window.scrollTo(0, 0);
@@ -1808,6 +1888,8 @@ document.addEventListener("click", e => {
   else if (a === "next") showNext();
   else if (a === "endset") endSet();
   else if (a === "moreset") { S.mode = "prac"; S.set = []; S.plan = planD(15); showNext(); }
+  else if (a === "xres" || a === "xlast") { const t = a === "xres" ? S.xtext : P.lastRes.text; (b.dataset.share ? shareText : copyText)(t, `#${a}-msg`, `#${a}-box`); }
+  else if (a.startsWith("xbank-")) copyText(bankText(a.slice(6)), `#${a}-msg`, `#${a}-box`);
   else if (a === "wrongbank") {
     const list = shuffle(wrongBank(b.dataset.s)).slice(0, 20), byD = {1:[], 2:[], 3:[]};
     list.forEach(x => byD[(x.gen ? x.gen.d : x.d) || 1].push(x));
